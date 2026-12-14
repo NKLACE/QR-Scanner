@@ -1,0 +1,31 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish
+        run: >
+          dotnet publish src/QuickScan/QuickScan.csproj
+          -c Release -r win-x64 -p:Platform=x64
+          -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true
+          --self-contained true -o dist/QuickScan-win-x64
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/QuickScan-win-x64/* -DestinationPath dist/QuickScan-win-x64.zip
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/QuickScan-win-x64.zip
+          generate_release_notes: true
