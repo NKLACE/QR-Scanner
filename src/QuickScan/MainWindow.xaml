@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="QuickScan.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid x:Name="RootGrid" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="26,22,26,26">
+            <StackPanel Spacing="16">
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="QuickScan 扫码助手" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Text="屏幕截图扫码 / 摄像头扫码 · 链接自动用浏览器打开 · 文本自动复制 · 常驻托盘后台"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="14">
+                        <TextBlock Text="全局快捷键" FontWeight="SemiBold" FontSize="15" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="屏幕扫码" FontSize="13" />
+                                <TextBlock x:Name="ScreenHotkeyText" FontFamily="Consolas" FontSize="13"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="修改" VerticalAlignment="Center"
+                                    Click="OnEditScreenHotkeyClick" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="摄像头扫码" FontSize="13" />
+                                <TextBlock x:Name="CameraHotkeyText" FontFamily="Consolas" FontSize="13"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="修改" VerticalAlignment="Center"
+                                    Click="OnEditCameraHotkeyClick" />
+                        </Grid>
+
+                        <TextBlock x:Name="HotkeyStatusText" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="快捷键至少包含 Ctrl / Alt / Shift / Win 中的一个。" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="识别结果处理" FontWeight="SemiBold" FontSize="15" />
+                        <ToggleSwitch x:Name="OpenUrlToggle" Header="识别到链接时，用默认浏览器打开"
+                                      Toggled="OnSettingToggled" />
+                        <ToggleSwitch x:Name="CopyTextToggle" Header="识别到文本时，复制到剪贴板"
+                                      Toggled="OnSettingToggled" />
+                        <ToggleSwitch x:Name="NotifyToggle" Header="完成后用托盘气泡提示结果"
+                                      Toggled="OnSettingToggled" />
+                        <ToggleSwitch x:Name="HideWindowToggle" Header="扫码后自动隐藏窗口（进入后台）"
+                                      Toggled="OnSettingToggled" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="立即使用" FontWeight="SemiBold" FontSize="15" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="屏幕扫码" Style="{StaticResource AccentButtonStyle}"
+                                    Click="OnScanScreenClick" />
+                            <Button Content="摄像头扫码" Click="OnScanCameraClick" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="打开设置文件位置" Click="OnOpenSettingsFolderClick" />
+                            <Button Content="退出程序" Click="OnExitClick" />
+                        </StackPanel>
+                        <TextBlock Text="关闭本窗口后程序继续在托盘运行，随时用快捷键唤起扫码。"
+                                   FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 隐形按钮：只为把键盘焦点拿过来录制快捷键 -->
+        <Button x:Name="KeyCaptureButton" Width="1" Height="1" Opacity="0" IsTabStop="True"
+                HorizontalAlignment="Left" VerticalAlignment="Top" />
+    </Grid>
+</Window>
