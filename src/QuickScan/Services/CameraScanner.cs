@@ -9,6 +9,8 @@ namespace QuickScan.Services;
 /// <summary>
 /// 摄像头实时扫码：MediaCapture + MediaFrameReader（CPU 内存），
 /// 按频率抽帧做 ZXing 解码，识别到第一张码就抛 CodeDetected。
+/// 内部会统计「收帧数 / 解码数 / 实测像素格式」，通过 Diagnostics 事件暴露给界面，
+/// 方便一眼看出是没收到画面还是解码失败。
 /// </summary>
 public sealed class CameraScanner : IDisposable
 {
@@ -18,6 +20,9 @@ public sealed class CameraScanner : IDisposable
     // 每 N 帧解码一次
     private const int DecodeFrameInterval = 2;
 
+    // 每 N 帧刷一次诊断信息
+    private const int DiagnosticsInterval = 30;
+
     private readonly DispatcherQueue? _dispatcher;
     private readonly object _gate = new();
 
@@ -25,8 +30,12 @@ public sealed class CameraScanner : IDisposable
     private MediaFrameReader? _reader;
     private byte[] _pixels = Array.Empty<byte>();
     private int _frameCount;
+    private int _decodeCount;
     private int _decoding;
     private volatile bool _stopping;
+    private string _sourceInfo = "未知格式";
+    private string _frameInfo = "未收到帧";
+    private string? _lastError;
 
     public CameraScanner(DispatcherQueue? dispatcher)
     {
@@ -38,6 +47,11 @@ public sealed class CameraScanner : IDisposable
 
     /// <summary>识别到码（在采集线程上触发，注意自己切回 UI 线程）。</summary>
     public event Action<string>? CodeDetected;
+
+    /// <summary>运行状况文本，用于在界面上显示诊断信息。</summary>
+    public event Action<string>? Diagnostics;
+
+    public int FramesReceived => _frameCount;
 
     public bool IsRunning => _reader != null;
 
@@ -51,8 +65,7 @@ public sealed class CameraScanner : IDisposable
             throw new InvalidOperationException("未检测到摄像头设备。");
         }
 
-        var camera = devices.FirstOrDefault(d => d.EnclosureLocation?.Panel == Panel.Front)
-                     ?? devices[0];
+        var camera = devices.FirstOrDefault(d => d.EnclosureLocation?.Panel == Panel.Front) ?? devices[0];
 
         var capture = new MediaCapture();
         await capture.InitializeAsync(new MediaCaptureInitializationSettings
@@ -76,6 +89,11 @@ public sealed class CameraScanner : IDisposable
         if (format != null)
         {
             await source.SetFormatAsync(format);
+            _sourceInfo = $"{format.VideoFormat.Width}×{format.VideoFormat.Height} {format.Subtype}";
+        }
+        else
+        {
+            _sourceInfo = $"{camera.Name}（未指定格式）";
         }
 
         var reader = format?.Subtype is { Length: > 0 } subtype
@@ -90,6 +108,9 @@ public sealed class CameraScanner : IDisposable
             _capture = capture;
             _reader = reader;
         }
+
+        AppLog.Write("CameraStart", $"{camera.Name} / {_sourceInfo}");
+        RaiseDiagnostics(force: true);
     }
 
     public async Task StopAsync()
@@ -135,33 +156,47 @@ public sealed class CameraScanner : IDisposable
 
             _frameCount++;
 
+            if (_frameCount == 1)
+            {
+                _frameInfo = $"{bitmap.PixelWidth}×{bitmap.PixelHeight} {bitmap.BitmapPixelFormat}";
+                AppLog.Write("CameraFrame", "首帧 " + _frameInfo + " / 源 " + _sourceInfo);
+            }
+
             if (_frameCount % PreviewFrameInterval == 0)
             {
                 RaisePreview(bitmap);
             }
 
-            if (_frameCount % DecodeFrameInterval != 0) return;
-            if (Interlocked.Exchange(ref _decoding, 1) == 1) return;
-
-            try
+            if (_frameCount % DecodeFrameInterval == 0 && Interlocked.CompareExchange(ref _decoding, 1, 0) == 0)
             {
-                var (pixels, width, height) = PixelHelper.CopyBgra8(bitmap, _pixels);
-                _pixels = pixels;
-
-                var text = QrDecoder.Decode(pixels, width, height);
-                if (!string.IsNullOrWhiteSpace(text))
+                try
                 {
-                    CodeDetected?.Invoke(text);
+                    var (pixels, width, height) = PixelHelper.CopyBgra8(bitmap, _pixels);
+                    _pixels = pixels;
+                    _decodeCount++;
+
+                    var text = QrDecoder.Decode(pixels, width, height);
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        CodeDetected?.Invoke(text);
+                    }
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _decoding, 0);
                 }
             }
-            finally
+
+            if (_frameCount % DiagnosticsInterval == 0)
             {
-                Interlocked.Exchange(ref _decoding, 0);
+                RaiseDiagnostics();
             }
         }
         catch (Exception ex)
         {
+            _lastError = ex.Message;
             AppLog.Write("CameraFrame", ex);
+            RaiseDiagnostics(force: true);
         }
         finally
         {
@@ -186,7 +221,38 @@ public sealed class CameraScanner : IDisposable
         }
         catch (Exception ex)
         {
+            _lastError = "预览：" + ex.Message;
             AppLog.Write("CameraPreview", ex);
+        }
+    }
+
+    private void RaiseDiagnostics(bool force = false)
+    {
+        var text = $"{_frameInfo} · 收帧 {_frameCount} · 解码 {_decodeCount}";
+        if (!string.IsNullOrEmpty(_lastError))
+        {
+            text += " · " + _lastError;
+        }
+
+        try
+        {
+            if (_dispatcher == null || _dispatcher.HasThreadAccess)
+            {
+                Diagnostics?.Invoke(text);
+            }
+            else
+            {
+                _dispatcher.TryEnqueue(() => Diagnostics?.Invoke(text));
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+
+        if (force)
+        {
+            AppLog.Write("CameraDiag", text);
         }
     }
 
@@ -195,6 +261,7 @@ public sealed class CameraScanner : IDisposable
         try
         {
             _stopping = true;
+            _reader?.FrameArrived -= OnFrameArrived;
             _reader?.Dispose();
             _capture?.Dispose();
         }
