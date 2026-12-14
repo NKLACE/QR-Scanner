@@ -64,7 +64,7 @@ public sealed class CameraScanner : IDisposable
         });
 
         var source = capture.FrameSources.Values
-                         .FirstOrDefault(s => s.SourceKind == MediaFrameSourceKind.Color)
+                         .FirstOrDefault(s => s.Info.SourceKind == MediaFrameSourceKind.Color)
                      ?? capture.FrameSources.Values.FirstOrDefault()
                      ?? throw new InvalidOperationException("摄像头没有可用的视频源。");
 
